@@ -208,6 +208,11 @@
                     <div class="helper-text">Per 7-day window (0 = unlimited)</div>
                 </div>
                 <div class="form-group">
+                    <label style="font-size:0.78rem;color:var(--text-muted);">Max Pending Sonarr Searches</label>
+                    <input type="number" name="SONARR_MAX_PENDING_SEARCHES" class="form-control" value="{{ settings.SONARR_MAX_PENDING_SEARCHES if settings.SONARR_MAX_PENDING_SEARCHES is not none else 2 }}" min="0" style="font-size:0.82rem;padding:0.35rem 0.6rem;">
+                    <div class="helper-text">Defer scan searches while Sonarr is this busy (0 = no limit)</div>
+                </div>
+                <div class="form-group">
                     <label style="font-size:0.78rem;color:var(--text-muted);">Anime Filter</label>
                     <input type="text" name="ANIME_FILTER" class="form-control" value="{{ settings.ANIME_FILTER or 'type' }}" placeholder="type or tag:Name" style="font-size:0.82rem;padding:0.35rem 0.6rem;">
                     <div class="helper-text"><code>type</code> = Sonarr series type "anime", <code>all</code> = every series, <code>tag:Name</code> = tagged series</div>

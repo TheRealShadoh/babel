@@ -5,7 +5,7 @@ without a live Sonarr/Plex server."""
 class FakeSonarr:
     def __init__(self, series=None, episodes_by_series=None, files_by_series=None,
                  stuck_imports=None, fail_series=False, fail_episodes_for=(),
-                 fail_files_for=()):
+                 fail_files_for=(), pending_commands=()):
         self._series = series or []
         self._episodes = episodes_by_series or {}
         self._files = files_by_series or {}
@@ -15,6 +15,10 @@ class FakeSonarr:
         self._fail_series = fail_series
         self._fail_episodes_for = set(fail_episodes_for)
         self._fail_files_for = set(fail_files_for)
+        # Sonarr's command queue as get_pending_commands reports it; None
+        # simulates a failed request.
+        self.pending_commands = None if pending_commands is None else list(pending_commands)
+        self.pending_reads = 0
         self.searched_ids: list[list[int]] = []
         self.monitored_calls: list[tuple[list[int], bool]] = []
         self.sync_dub_tags_calls = []
@@ -36,6 +40,10 @@ class FakeSonarr:
         if series_id in self._fail_episodes_for:
             return None
         return self._episodes.get(series_id, [])
+
+    async def get_pending_commands(self):
+        self.pending_reads += 1
+        return None if self.pending_commands is None else list(self.pending_commands)
 
     async def search_episodes(self, episode_ids):
         self.searched_ids.append(list(episode_ids))

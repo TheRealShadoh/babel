@@ -6,6 +6,21 @@ and a commit-sha tag). The version numbers below are the value reported by
 `/api/health` for the state of `master` when each set of changes landed; they
 are not separate releases, and there are no version-tagged images to pin.
 
+## Unreleased
+
+### Sonarr load
+- Scans no longer flood Sonarr's command queue. `SEARCH_RATE_LIMIT` only paced
+  how fast searches were sent, so a full scan queued hundreds of
+  EpisodeSearch commands. Sonarr runs three commands at a time, and
+  rate-limited indexer searches can take many minutes each, so its own
+  download tracking, imports, RSS sync and health checks waited for hours
+  behind them, and Sonarr's queue looked empty. Before each search the scan now
+  reads Sonarr's command queue. It defers the series to the next scan while
+  `SONARR_MAX_PENDING_SEARCHES` (default 2) searches are already pending, or
+  while any of Sonarr's own tasks is queued. Deferred episodes get no search
+  record, so they are picked up again on the next scan. Manual searches from
+  the UI are not throttled.
+
 ## 1.2.1
 
 Fixes from a production review of 1.2.0.

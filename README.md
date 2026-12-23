@@ -117,6 +117,7 @@ the environment — the exceptions are marked *env only* below.
 | `SEARCH_COOLDOWN_DAYS` | `7` | Days before re-searching an episode |
 | `SEARCH_RATE_LIMIT` | `5` | Max Sonarr searches per minute |
 | `MAX_SEARCH_ATTEMPTS` | `3` | Searches per 7-day window before an episode with no results is left alone; `0` = unlimited |
+| `SONARR_MAX_PENDING_SEARCHES` | `2` | A scan defers a series' search to the next scan while Sonarr already has this many searches pending, or while any of Sonarr's own tasks is waiting for a slot. Keeps scans from starving Sonarr's download tracking and imports; `0` = no limit |
 | `ANIME_FILTER` | `type` | Which Sonarr series to scan: `type` (series type "anime"), `all`, or `tag:YourTag` |
 | `SONARR_PATH_PREFIX` | | The root Sonarr reports files under (e.g. `/tv`), if it differs from Babel's |
 | `LOCAL_PATH_PREFIX` | `/media` | Where that same root is mounted inside the Babel container |

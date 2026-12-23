@@ -38,6 +38,13 @@ class Settings(BaseSettings):
     AUTH_PASSWORD_HASH: str = ""
     SHOW_THUMBNAILS: str = "true"
     MAX_SEARCH_ATTEMPTS: int = 3
+    # Backpressure on Sonarr's command queue. Sonarr runs three commands at a
+    # time, and an indexer search can hold a slot for many minutes; a scan that
+    # queues one search per series starves Sonarr's own download tracking and
+    # imports for hours. Babel defers a series' search to the next scan while
+    # this many searches are already pending in Sonarr, or while any of
+    # Sonarr's own tasks is waiting for a slot. 0 disables the check.
+    SONARR_MAX_PENDING_SEARCHES: int = 2
     AUTO_TAG_SONARR: str = "true"
     DISCORD_WEBHOOK_URL: str = ""
     AUTO_COLLECTIONS_PLEX: str = "true"

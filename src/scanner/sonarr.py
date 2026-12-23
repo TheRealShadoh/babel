@@ -232,6 +232,25 @@ class SonarrClient:
             for ef in resp.json()
         ]
 
+    async def get_pending_commands(self) -> list[dict] | None:
+        """Commands Sonarr has queued or is running, or None if the request failed.
+
+        Sonarr runs only a few commands at a time; everything else waits in
+        its queue, including its own download tracking, imports and RSS sync.
+        Babel reads this before searching so it never piles on a busy queue.
+        """
+        try:
+            resp = await self.client.get("/command")
+            resp.raise_for_status()
+        except httpx.HTTPError as e:
+            logger.warning("Failed to read Sonarr's command queue: %s", e)
+            return None
+        return [
+            {"name": c.get("name", ""), "status": c.get("status", "")}
+            for c in resp.json()
+            if c.get("status") in ("queued", "started")
+        ]
+
     async def search_episodes(self, episode_ids: list[int]) -> bool:
         try:
             resp = await self.client.post(

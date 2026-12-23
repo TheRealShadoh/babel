@@ -91,6 +91,55 @@ class RateLimiter:
         self._last_call = time.monotonic()
 
 
+class SonarrSearchThrottle:
+    """Hold scan searches back while Sonarr's command queue is busy.
+
+    RateLimiter only paces how fast Babel *sends* searches; it never looks at
+    whether Sonarr has worked through the earlier ones. Sonarr runs three
+    commands at a time and an indexer search can take many minutes, so a
+    full scan used to queue hundreds of EpisodeSearch commands and starve
+    Sonarr's own download tracking, imports and RSS sync for hours.
+
+    busy() returns a reason to defer, or None when it is fine to search. A
+    deferred series gets no search record, so the next scan picks it up
+    again; nothing is lost, it is only spread out.
+    """
+
+    CACHE_SECONDS = 30.0
+
+    def __init__(self, sonarr, max_pending: int, clock=time.monotonic):
+        self.sonarr = sonarr
+        self.max_pending = max_pending
+        self._clock = clock
+        self._pending: list[dict] | None = None
+        self._read_at: float | None = None
+
+    def note_search_sent(self) -> None:
+        """Re-read the queue next time: it now holds the search just sent."""
+        self._read_at = None
+
+    async def busy(self) -> str | None:
+        if self.max_pending <= 0:
+            return None
+        now = self._clock()
+        if self._read_at is None or now - self._read_at >= self.CACHE_SECONDS:
+            self._pending = await self.sonarr.get_pending_commands()
+            self._read_at = now
+        pending = self._pending
+        if pending is None:
+            return "Sonarr's command queue could not be read"
+        searches = [c for c in pending if c["name"].endswith("Search")]
+        if len(searches) >= self.max_pending:
+            return f"{len(searches)} searches already pending in Sonarr"
+        waiting = sorted({
+            c["name"] for c in pending
+            if c["status"] == "queued" and not c["name"].endswith("Search")
+        })
+        if waiting:
+            return "Sonarr's own tasks are waiting for a slot (" + ", ".join(waiting) + ")"
+        return None
+
+
 @dataclass
 class ScanStats:
     """Mutable running totals for one scan pass.
@@ -104,6 +153,7 @@ class ScanStats:
     episodes_checked: int = 0
     episodes_seen: int = 0
     searches_triggered: int = 0
+    searches_deferred: int = 0
     errors: int = 0
     undetermined: int = 0
     dubbed_found: int = 0
@@ -1127,6 +1177,7 @@ async def _scan_with_sonarr(db, cfg, sonarr, plex, rate_limiter, cooldown, targe
         logger.info("No media server available — will use ffprobe only")
 
     auto_monitor = cfg_bool(cfg.get("AUTO_MONITOR_DUBS"))
+    throttle = SonarrSearchThrottle(sonarr, int(cfg.get("SONARR_MAX_PENDING_SEARCHES", 2)))
     if not auto_monitor:
         logger.info("Auto-monitor is off — Sonarr monitor status will be left alone")
 
@@ -1235,8 +1286,18 @@ async def _scan_with_sonarr(db, cfg, sonarr, plex, rate_limiter, cooldown, targe
             # Sonarr's own RSS/upgrade cycle until the dub actually shows up.
             if auto_monitor and await sonarr.set_episodes_monitored(all_to_search, True):
                 stats.monitored += len(all_to_search)
-            await rate_limiter.wait()
-            success = await sonarr.search_episodes(all_to_search)
+            defer_reason = await throttle.busy()
+            if defer_reason:
+                if not stats.searches_deferred:
+                    logger.info(
+                        "  ⏸ Deferring searches to the next scan: %s", defer_reason,
+                    )
+                stats.searches_deferred += len(all_to_search)
+                success = False
+            else:
+                await rate_limiter.wait()
+                success = await sonarr.search_episodes(all_to_search)
+                throttle.note_search_sent()
             if success:
                 for eid in all_to_search:
                     await models.add_search_record(db, eid, scan_id=scan_id, commit=False)
@@ -1339,6 +1400,8 @@ async def _scan_with_sonarr(db, cfg, sonarr, plex, rate_limiter, cooldown, targe
     logger.info("  Sub-only:           %d", stats.sub_only_found)
     logger.info("  Missing files:      %d", stats.missing_found)
     logger.info("  Searches triggered: %d", stats.searches_triggered)
+    if stats.searches_deferred:
+        logger.info("  Searches deferred:  %d (Sonarr busy; retried next scan)", stats.searches_deferred)
     logger.info("  Plex cache hits:    %d", stats.plex_cache_hits)
     logger.info("  Fresh lookups:      %d", stats.plex_fresh_lookups)
     if stats.monitored:
